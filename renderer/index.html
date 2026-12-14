@@ -1,0 +1,327 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="paper">
+<head>
+  <meta charset="UTF-8">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https: http:; font-src 'self' data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+  <title>QezcWriter · 本地 Markdown 写作台</title>
+  <link rel="stylesheet" href="./vendor/codemirror.css">
+  <link rel="stylesheet" href="./vendor/show-hint.css">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <div id="app">
+    <header class="topbar">
+      <div class="brand">
+        <div class="brand-mark">Q</div>
+        <div class="brand-text">
+          <div class="brand-title">QezcWriter</div>
+          <div class="brand-sub">本地 Markdown 写作台</div>
+        </div>
+      </div>
+      <div class="topbar-center">
+        <div class="save-status" id="save-status" title="自动保存已开启，Ctrl+S 可立即保存"><i class="dot"></i><span id="save-status-text">就绪</span></div>
+      </div>
+      <div class="topbar-actions">
+        <div class="dropdown" id="theme-dropdown">
+          <button class="btn ghost" id="btn-theme" type="button" title="切换主题色"><span class="theme-dot" id="theme-dot"></span><span>主题</span><span class="caret">▾</span></button>
+          <div class="dropdown-menu" id="theme-menu"></div>
+        </div>
+        <button class="btn ghost" id="btn-help" type="button" title="Markdown 语法速查">? 语法</button>
+        <button class="btn ghost" id="btn-settings" type="button" title="设置 SSH、图床与本地文章库">设置</button>
+        <button class="btn primary" id="btn-publish" type="button" title="保存并发布到站点（Ctrl+Enter）">一键发布</button>
+      </div>
+    </header>
+
+    <main class="workspace" id="workspace" data-layout="split">
+      <aside class="sidebar">
+        <div class="sidebar-actions">
+          <button id="btn-new" class="btn primary block" type="button">＋ 新建文章</button>
+          <button id="btn-sync" class="btn ghost block" type="button" title="从服务器下载全部文章到本地">⟳ 从服务器同步</button>
+        </div>
+        <div class="search-box">
+          <input id="search-input" type="search" placeholder="搜索标题、标签、slug…" autocomplete="off">
+        </div>
+        <div class="filters" id="filters">
+          <button class="filter-btn active" data-filter="all" type="button">全部</button>
+          <button class="filter-btn" data-filter="public" type="button">公开</button>
+          <button class="filter-btn" data-filter="hidden" type="button">隐藏</button>
+        </div>
+        <div class="article-list" id="article-list"></div>
+        <div class="sidebar-footer">
+          <button class="link-btn" id="btn-open-lib" type="button" title="打开本地文章库目录">打开本地文章目录</button>
+        </div>
+      </aside>
+
+      <section class="editor-pane" id="editor-pane">
+        <div class="empty-state" id="empty-state">
+          <div class="empty-illustration">✎</div>
+          <h2>开始写作</h2>
+          <p>在本地用 Markdown 写作，实时预览，一键发布到自己的博客。</p>
+          <div class="empty-actions">
+            <button class="btn primary" id="empty-new" type="button">新建文章</button>
+            <button class="btn ghost" id="empty-sync" type="button">从服务器同步现有文章</button>
+          </div>
+          <div class="empty-tip">首次使用请先在「设置」中确认 SSH 密码与图床上传认证码。已有一篇文章时，可从服务器同步全部文章到本地。</div>
+        </div>
+
+        <div class="editor-inner" id="editor-inner" hidden>
+          <div class="meta-panel">
+            <input id="meta-title" class="title-input" type="text" placeholder="文章标题" maxlength="200" autocomplete="off">
+            <div class="meta-row">
+              <label class="field slug-field">
+                <span class="field-label">Slug（文章链接）</span>
+                <input id="meta-slug" type="text" placeholder="my-post" autocomplete="off" spellcheck="false">
+              </label>
+              <label class="field date-field">
+                <span class="field-label">发布时间</span>
+                <input id="meta-date" type="datetime-local" step="1">
+              </label>
+              <div class="field vis-field">
+                <span class="field-label">可见性</span>
+                <div class="segmented" id="visibility-toggle">
+                  <button type="button" data-vis="public">公开</button>
+                  <button type="button" data-vis="hidden">隐藏</button>
+                </div>
+              </div>
+              <button type="button" class="btn ghost small" id="btn-more-meta">更多设置 ▾</button>
+              <button type="button" class="btn ghost small danger-btn" id="btn-delete-article" title="删除当前文章（仅删除本地文件）">删除</button>
+            </div>
+            <div class="meta-extra" id="meta-extra" hidden>
+              <div class="meta-extra-row">
+                <label class="field"><span class="field-label">标签（用逗号分隔）</span><input id="meta-tags" type="text" placeholder="随笔, AI" autocomplete="off"></label>
+                <label class="field"><span class="field-label">分类（用逗号分隔）</span><input id="meta-category" type="text" placeholder="闲情逸致" autocomplete="off"></label>
+              </div>
+              <label class="field"><span class="field-label">摘要（用于文章描述 / SEO）</span><textarea id="meta-description" rows="2" placeholder="选填，一句话概括这篇文章"></textarea></label>
+              <div class="meta-url">文章地址：<span id="meta-url"></span><span class="slug-hint" id="slug-hint"></span></div>
+            </div>
+          </div>
+
+          <div class="toolbar" id="toolbar">
+            <div class="toolbar-group">
+              <button class="tool-btn" type="button" data-action="h1" title="一级标题： # 标题">H1</button>
+              <button class="tool-btn" type="button" data-action="h2" title="二级标题： ## 标题">H2</button>
+              <button class="tool-btn" type="button" data-action="h3" title="三级标题： ### 标题">H3</button>
+            </div>
+            <div class="toolbar-sep"></div>
+            <div class="toolbar-group">
+              <button class="tool-btn b" type="button" data-action="bold" title="粗体： **文字**（Ctrl+B）">B</button>
+              <button class="tool-btn i" type="button" data-action="italic" title="斜体： *文字*（Ctrl+I）">I</button>
+              <button class="tool-btn s" type="button" data-action="strike" title="删除线： ~~文字~~">S</button>
+            </div>
+            <div class="toolbar-sep"></div>
+            <div class="toolbar-group">
+              <button class="tool-btn" type="button" data-action="quote" title="引用： > 引用内容">引用</button>
+              <button class="tool-btn" type="button" data-action="code" title="行内代码： `代码`">代码</button>
+              <button class="tool-btn" type="button" data-action="codeblock" title="代码块：``` 包裹代码 ```">代码块</button>
+            </div>
+            <div class="toolbar-sep"></div>
+            <div class="toolbar-group">
+              <button class="tool-btn" type="button" data-action="link" title="链接：[文字](网址)">链接</button>
+              <button class="tool-btn" type="button" data-action="image" title="上传图片到图床并插入 Markdown（也支持拖拽 / 粘贴图片）">图片</button>
+              <button class="tool-btn" type="button" data-action="table" title="插入 Markdown 表格">表格</button>
+            </div>
+            <div class="toolbar-sep"></div>
+            <div class="toolbar-group">
+              <button class="tool-btn" type="button" data-action="ul" title="无序列表： - 列表项">无序</button>
+              <button class="tool-btn" type="button" data-action="ol" title="有序列表： 1. 列表项">有序</button>
+              <button class="tool-btn" type="button" data-action="task" title="任务列表： - [ ] 待办">任务</button>
+              <button class="tool-btn" type="button" data-action="hr" title="分割线： ---">分割</button>
+            </div>
+            <div class="toolbar-spacer"></div>
+            <div class="toolbar-group" id="layout-group">
+              <button class="tool-btn layout-btn active" type="button" data-layout="split" title="分栏：编辑 + 预览">分栏</button>
+              <button class="tool-btn layout-btn" type="button" data-layout="editor" title="仅编辑">编辑</button>
+              <button class="tool-btn layout-btn" type="button" data-layout="preview" title="仅预览">预览</button>
+            </div>
+          </div>
+
+          <div class="editor-wrap" id="editor-wrap">
+            <textarea id="editor" placeholder="在这里开始写 Markdown…"></textarea>
+          </div>
+        </div>
+      </section>
+
+      <section class="preview-pane" id="preview-pane">
+        <div class="pane-header">
+          <span class="pane-title">预览</span>
+          <div class="pane-header-right">
+            <span class="pane-sub">实时渲染 · 图片链接自动补全</span>
+            <div class="preview-layout" id="preview-layout" role="group" aria-label="切换布局">
+              <button class="tool-btn layout-btn" type="button" data-layout="split" title="分栏：编辑 + 预览">分栏</button>
+              <button class="tool-btn layout-btn" type="button" data-layout="editor" title="仅编辑">编辑</button>
+              <button class="tool-btn layout-btn" type="button" data-layout="preview" title="仅预览">预览</button>
+            </div>
+          </div>
+        </div>
+        <div class="preview-scroll" id="preview-scroll">
+          <article class="markdown-body" id="preview"></article>
+        </div>
+      </section>
+    </main>
+
+    <footer class="statusbar">
+      <div class="status-left" id="stats"></div>
+      <div class="status-center" id="status-msg"></div>
+      <div class="status-right">Markdown · 自动保存</div>
+    </footer>
+  </div>
+
+  <div class="modal-overlay" id="settings-modal" hidden>
+    <div class="modal settings-modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div class="modal-head">
+        <h2 id="settings-title">设置</h2>
+        <button class="icon-btn" type="button" data-close="settings-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <section class="settings-section">
+          <h3>发布设置 · SSH</h3>
+          <div class="form-grid">
+            <label class="field"><span class="field-label">站点地址</span><input id="set-site" type="url" placeholder="https://example.com"></label>
+            <label class="field"><span class="field-label">SSH 主机</span><input id="set-ssh-host" type="text" placeholder="ssh.example.com" autocomplete="off"></label>
+            <label class="field"><span class="field-label">端口</span><input id="set-ssh-port" type="number" min="1" max="65535" placeholder="22"></label>
+            <label class="field"><span class="field-label">用户名</span><input id="set-ssh-user" type="text" placeholder="deploy" autocomplete="off"></label>
+            <label class="field"><span class="field-label">认证方式</span><select id="set-ssh-authtype"><option value="password">密码</option><option value="key">私钥文件</option></select></label>
+            <label class="field ssh-password-field"><span class="field-label">SSH 密码</span><input id="set-ssh-password" type="password" autocomplete="off"></label>
+            <label class="field ssh-key-field" hidden><span class="field-label">私钥文件</span><div class="input-with-btn"><input id="set-ssh-keypath" type="text" placeholder="C:\Users\you\.ssh\id_rsa" autocomplete="off"><button type="button" class="btn ghost small" id="btn-choose-key">浏览</button></div></label>
+            <label class="field ssh-key-field" hidden><span class="field-label">私钥口令（选填）</span><input id="set-ssh-passphrase" type="password" autocomplete="off"></label>
+            <label class="field full-span"><span class="field-label">远程 Hugo 项目路径</span><input id="set-ssh-base" type="text" placeholder="/var/www/hugo-blog" autocomplete="off"></label>
+          </div>
+          <div class="test-row">
+            <button type="button" class="btn ghost small" id="btn-test-ssh">测试连接</button>
+            <span class="test-result" id="ssh-test-result"></span>
+          </div>
+          <p class="form-hint">发布流程：把当前文章保存到服务器 Hugo 项目的 content/posts 或 content/hidden，再执行 publish.sh 构建站点。</p>
+        </section>
+        <section class="settings-section">
+          <h3>图床设置 · CloudFlare-ImgBed</h3>
+          <div class="form-grid">
+            <label class="field"><span class="field-label">图床地址</span><input id="set-img-base" type="url" placeholder="https://img.example.com"></label>
+            <label class="field"><span class="field-label">认证方式</span><select id="set-img-authmode"><option value="authCode">上传认证码 (authCode)</option><option value="token">API Token (Bearer)</option></select></label>
+            <label class="field full-span"><span class="field-label">上传认证码 / API Token</span><input id="set-img-auth" type="password" autocomplete="off" placeholder="在图床后台 → 系统设置 中获取"></label>
+            <label class="field"><span class="field-label">上传渠道（选填）</span><input id="set-img-channel" type="text" placeholder="例如 huggingface" autocomplete="off"></label>
+            <label class="field"><span class="field-label">渠道名称（选填）</span><input id="set-img-channelname" type="text" placeholder="例如 my-channel" autocomplete="off"></label>
+            <label class="field"><span class="field-label">上传目录（选填）</span><input id="set-img-folder" type="text" placeholder="留空则使用默认目录" autocomplete="off"></label>
+          </div>
+          <div class="test-row">
+            <button type="button" class="btn ghost small" id="btn-test-image">测试上传</button>
+            <span class="test-result" id="img-test-result"></span>
+          </div>
+          <p class="form-hint">图片接口：POST /upload（multipart 字段 file）。认证码 / Token 需要上传权限；测试上传会上传 1 张 1×1 的测试图片。编辑器内也支持直接拖拽或粘贴图片。</p>
+        </section>
+        <section class="settings-section">
+          <h3>本地文章库</h3>
+          <div class="form-grid">
+            <label class="field full-span"><span class="field-label">文章库目录</span><div class="input-with-btn"><input id="set-lib-path" type="text" readonly><button type="button" class="btn ghost small" id="btn-choose-lib">选择目录</button></div></label>
+          </div>
+          <p class="form-hint">文章保存在该目录的 content/posts（公开）与 content/hidden（隐藏）中，结构与服务器上的 Hugo 项目一致。</p>
+        </section>
+      </div>
+      <div class="modal-foot">
+        <span class="settings-note">凭据仅保存在本机用户配置中</span>
+        <div class="modal-foot-actions">
+          <button class="btn ghost" type="button" data-close="settings-modal">取消</button>
+          <button class="btn primary" type="button" id="btn-save-settings">保存设置</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="help-modal" hidden>
+    <div class="modal help-modal" role="dialog" aria-modal="true" aria-labelledby="help-title">
+      <div class="modal-head">
+        <h2 id="help-title">Markdown 语法速查</h2>
+        <button class="icon-btn" type="button" data-close="help-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="help-intro">点击任意语法示例即可插入到编辑器中（有选中文字时会自动套用）。在编辑器中按 <kbd>Ctrl</kbd>+<kbd>Space</kbd> 可唤出补全提示，鼠标悬停在工具栏按钮上也会显示对应语法。</p>
+        <div class="help-grid" id="help-grid"></div>
+        <h3 class="help-sub">快捷键</h3>
+        <div class="shortcut-list">
+          <div><span><kbd>Ctrl</kbd>+<kbd>S</kbd></span><span>立即保存</span></div>
+          <div><span><kbd>Ctrl</kbd>+<kbd>Enter</kbd></span><span>一键发布</span></div>
+          <div><span><kbd>Ctrl</kbd>+<kbd>B</kbd></span><span>粗体</span></div>
+          <div><span><kbd>Ctrl</kbd>+<kbd>I</kbd></span><span>斜体</span></div>
+          <div><span><kbd>Ctrl</kbd>+<kbd>Space</kbd></span><span>语法补全提示</span></div>
+          <div><span>粘贴 / 拖入图片</span><span>自动上传到图床</span></div>
+        </div>
+        <h3 class="help-sub">写作提示</h3>
+        <ul class="help-tips">
+          <li>标题、Slug、可见性、标签、分类和摘要会自动写入文章头部（Front Matter），正文只写 Markdown。</li>
+          <li>正文支持内嵌 HTML（例如旧文章中的 <code>&lt;p style="color:red"&gt;文字&lt;/p&gt;</code>），与现有站点渲染保持一致。</li>
+          <li>文章会自动保存到本地；点击「一键发布」后会先保存，再上传文章并执行站点构建。</li>
+          <li>切换「公开 / 隐藏」后发布，会自动把服务器上的文章移动到对应目录并移除旧位置的文件。</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="error-modal" hidden>
+    <div class="modal error-modal" role="dialog" aria-modal="true" aria-labelledby="error-title">
+      <div class="modal-head">
+        <h2 id="error-title">出错了</h2>
+        <button class="icon-btn" type="button" data-close="error-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <pre class="error-pre" id="error-message"></pre>
+      </div>
+      <div class="modal-foot">
+        <span class="settings-note">可以复制上面的错误信息排查问题</span>
+        <div class="modal-foot-actions">
+          <button class="btn primary" type="button" data-close="error-modal">知道了</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-overlay" id="delete-modal" hidden>
+    <div class="modal delete-modal" role="dialog" aria-modal="true" aria-labelledby="delete-title">
+      <div class="modal-head">
+        <h2 id="delete-title">删除文章</h2>
+        <button class="icon-btn" type="button" data-close="delete-modal" aria-label="关闭">✕</button>
+      </div>
+      <div class="modal-body">
+        <p class="delete-question">确定删除文章「<strong id="delete-article-title"></strong>」吗？</p>
+        <div class="delete-paths">
+          <div class="delete-path-row">
+            <span class="delete-path-label">本地文件</span>
+            <code id="delete-local-path"></code>
+          </div>
+          <div class="delete-path-row">
+            <span class="delete-path-label">服务器文件</span>
+            <code id="delete-remote-path"></code>
+          </div>
+        </div>
+        <label class="delete-check" for="delete-remote-check">
+          <input type="checkbox" id="delete-remote-check">
+          <span class="delete-check-text">
+            <strong>同时删除服务器上的文章</strong>
+            <span id="delete-remote-hint">勾选后会删除服务器上的文章文件并重新构建站点；不勾选则只删除本地文件。</span>
+          </span>
+        </label>
+        <p class="delete-warning">删除后无法恢复，请谨慎操作。</p>
+      </div>
+      <div class="modal-foot">
+        <span class="settings-note" id="delete-note">当前仅删除本地文件</span>
+        <div class="modal-foot-actions">
+          <button class="btn ghost" type="button" id="btn-cancel-delete" data-close="delete-modal">取消</button>
+          <button class="btn danger-solid" type="button" id="btn-confirm-delete">删除本地文章</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-container" id="toast-container"></div>
+
+  <script src="./vendor/codemirror.js"></script>
+  <script src="./vendor/xml.js"></script>
+  <script src="./vendor/meta.js"></script>
+  <script src="./vendor/markdown.js"></script>
+  <script src="./vendor/closebrackets.js"></script>
+  <script src="./vendor/active-line.js"></script>
+  <script src="./vendor/placeholder.js"></script>
+  <script src="./vendor/show-hint.js"></script>
+  <script src="./vendor/markdown-it.min.js"></script>
+  <script src="./vendor/highlight.min.js"></script>
+  <script src="./app.js"></script>
+</body>
+</html>

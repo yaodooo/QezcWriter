@@ -1,0 +1,10 @@
+node_modules/
+dist/
+*.log
+.DS_Store
+Thumbs.db
+
+# 本机配置与运行时状态（包含凭据，切勿提交）
+config.json
+.qezc-state.json
+*.tmp

@@ -1,0 +1,24 @@
+{
+  "name": "qezc-writer",
+  "version": "1.0.0",
+  "description": "QezcWriter - 本地优先的 Markdown 写作桌面应用，支持一键发布到 Hugo 站点",
+  "main": "main.js",
+  "author": "QezcWriter Contributors",
+  "license": "MIT",
+  "scripts": {
+    "start": "electron .",
+    "pack": "electron-packager . QezcWriter --platform=win32 --arch=x64 --out=dist --overwrite --asar --icon=assets/icon.ico"
+  },
+  "dependencies": {
+    "@highlightjs/cdn-assets": "^11.12.0",
+    "codemirror": "^5.65.20",
+    "highlight.js": "^11.11.1",
+    "js-yaml": "^4.1.1",
+    "markdown-it": "^14.1.0",
+    "ssh2": "^1.17.0"
+  },
+  "devDependencies": {
+    "@electron/packager": "^18.4.4",
+    "electron": "^45.7.0"
+  }
+}
